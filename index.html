@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mein Schachspiel</title>
+<style>
+:root{color-scheme:dark;--bg:#111827;--panel:#1f2937;--light:#f0d9b5;--dark:#b58863;--accent:#60a5fa}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(145deg,#111827,#263449);color:#f9fafb;font-family:system-ui,-apple-system,Segoe UI,sans-serif;display:flex;justify-content:center;padding:28px 14px}
+main{width:min(100%,720px)}h1{text-align:center;margin:0 0 8px;font-size:clamp(1.7rem,5vw,2.4rem)}.sub{text-align:center;color:#cbd5e1;margin:0 0 22px}
+.panel{background:rgba(31,41,55,.94);border:1px solid #475569;border-radius:18px;padding:16px;box-shadow:0 18px 50px #0005}
+#status{font-weight:700;text-align:center;padding:12px;margin-bottom:12px;border-radius:10px;background:#334155}
+#board{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,560px);margin:auto;border:5px solid #475569;border-radius:5px;overflow:hidden;aspect-ratio:1}
+.square{position:relative;display:grid;place-items:center;aspect-ratio:1;border:0;padding:0;cursor:pointer;font-family:"Segoe UI Symbol","DejaVu Sans",serif;font-size:clamp(25px,7vw,57px);line-height:1}
+.square.light{background:var(--light)}.square.dark{background:var(--dark)}
+.square.white-piece{color:#fffdf4;text-shadow:1px 1px 2px #111,-1px -1px 1px #333}
+.square.black-piece{color:#171717;text-shadow:0 1px 1px #eee}
+.square.selected{box-shadow:inset 0 0 0 5px #facc15}
+.square.legal:after{content:"";position:absolute;width:24%;height:24%;border-radius:50%;background:#166534aa}
+.square.capture:after{content:"";position:absolute;inset:4%;border:5px solid #16653499;border-radius:50%}
+.coord{position:absolute;font:700 10px system-ui;color:#222;left:4px;top:3px;z-index:1;pointer-events:none}
+.controls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+button.action{border:0;border-radius:10px;padding:11px 16px;font-weight:700;background:#2563eb;color:white;cursor:pointer}
+button.action.secondary{background:#475569}button:disabled{opacity:.45;cursor:not-allowed}
+#moves{margin-top:16px;color:#cbd5e1;font-size:.95rem;line-height:1.6;overflow-wrap:anywhere}
+.note{text-align:center;color:#cbd5e1;font-size:.9rem;margin:14px 0 0}
+#promotion{display:none;text-align:center;margin-top:12px}#promotion button{font-size:1.5rem;margin:4px;padding:8px 13px;background:#334155;color:white;border:1px solid #64748b;border-radius:8px;cursor:pointer}
+@media(max-width:420px){body{padding:14px 7px}.panel{padding:9px}.square{font-size:10vw}}
+</style>
+</head>
+<body>
+<main>
+<h1>♟ Mein Schachspiel</h1>
+<p class="sub">Einfaches Schach für zwei Spieler – direkt im Browser.</p>
+<section class="panel">
+<div id="status">Schachspiel wird geladen …</div>
+<div id="board" aria-label="Schachbrett"></div>
+<div id="promotion"><strong>Bauernumwandlung – Figur auswählen:</strong><br>
+<button data-piece="q" aria-label="Dame">♕</button><button data-piece="r" aria-label="Turm">♖</button><button data-piece="b" aria-label="Läufer">♗</button><button data-piece="n" aria-label="Springer">♘</button>
+</div>
+<div class="controls">
+<button class="action secondary" id="undo">↶ Zurück</button>
+<button class="action" id="reset">↻ Neustart</button>
+</div>
+<div id="moves"><strong>Züge:</strong> Noch keine Züge.</div>
+<p class="note">Figur anklicken, danach das gewünschte Zielfeld anklicken. Weiß beginnt.</p>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+(function(){
+const boardEl=document.getElementById('board'),statusEl=document.getElementById('status'),movesEl=document.getElementById('moves'),promotionEl=document.getElementById('promotion');
+if(typeof Chess==='undefined'){statusEl.textContent='Schachbibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.';return;}
+const game=new Chess();
+const symbols={wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟︎'};
+let selected=null,legal=[],pending=null;
+function status(){
+ let msg=game.turn()==='w'?'Weiß ist am Zug':'Schwarz ist am Zug';
+ if(game.in_checkmate())msg='Schachmatt! '+(game.turn()==='w'?'Schwarz':'Weiß')+' gewinnt!';
+ else if(game.in_stalemate())msg='Patt – Unentschieden.';
+ else if(game.in_draw())msg='Unentschieden.';
+ else if(game.in_check())msg+=' · Schach!';
+ statusEl.textContent=msg;
+}
+function render(){
+ boardEl.innerHTML='';
+ const files='abcdefgh';
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+  const sq=files[c]+(8-r),piece=game.get(sq),el=document.createElement('button');
+  el.type='button';el.className='square '+(((r+c)%2===0)?'light':'dark');
+  if(piece){el.textContent=symbols[piece.color+piece.type];el.classList.add(piece.color==='w'?'white-piece':'black-piece');}
+  if(selected===sq)el.classList.add('selected');
+  if(legal.some(m=>m.to===sq))el.classList.add(piece?'capture':'legal');
+  if(c===0){const coord=document.createElement('span');coord.className='coord';coord.textContent=8-r;el.appendChild(coord);}
+  if(r===7){const coord=document.createElement('span');coord.className='coord';coord.style.left='auto';coord.style.top='auto';coord.style.right='4px';coord.style.bottom='3px';coord.textContent=files[c];el.appendChild(coord);}
+  el.addEventListener('click',()=>clickSquare(sq));boardEl.appendChild(el);
+ }
+ status();
+ const history=game.history();
+ movesEl.innerHTML='<strong>Züge:</strong> '+(history.length?history.map((m,i)=>(i%2===0?Math.floor(i/2)+1+'. ':'')+m).join(' '):'Noch keine Züge.');
+ document.getElementById('undo').disabled=history.length===0;
+}
+function clickSquare(sq){
+ if(game.game_over()||pending)return;
+ if(selected){
+  const options=legal.filter(m=>m.to===sq);
+  if(options.length){
+   if(options.some(m=>m.flags.includes('p'))){pending={from:selected,to:sq};promotionEl.style.display='block';return;}
+   game.move({from:selected,to:sq});selected=null;legal=[];render();return;
+  }
+ }
+ const piece=game.get(sq);
+ if(piece&&piece.color===game.turn()){
+  selected=sq;legal=game.moves({square:sq,verbose:true});render();
+ }else{selected=null;legal=[];render();}
+}
+promotionEl.querySelectorAll('button').forEach(btn=>btn.addEventListener('click',()=>{
+ if(!pending)return;
+ game.move({from:pending.from,to:pending.to,promotion:btn.dataset.piece});
+ pending=null;promotionEl.style.display='none';selected=null;legal=[];render();
+}));
+document.getElementById('undo').addEventListener('click',()=>{if(pending){pending=null;promotionEl.style.display='none';}else game.undo();selected=null;legal=[];render();});
+document.getElementById('reset').addEventListener('click',()=>{game.reset();pending=null;promotionEl.style.display='none';selected=null;legal=[];render();});
+render();
+})();
+</script>
+</body>
+</html>
